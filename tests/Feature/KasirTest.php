@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\BahanBaku;
+use App\Models\LogAktivitas;
 use App\Models\Menu;
 use App\Models\MutasiBahanBaku;
 use App\Models\Pembayaran;
@@ -18,6 +19,7 @@ use Database\Seeders\ResepSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class KasirTest extends TestCase
@@ -265,6 +267,25 @@ class KasirTest extends TestCase
             ->assertSessionHasNoErrors();
 
         return Pesanan::latest('id')->firstOrFail();
+    }
+
+    public function test_dua_kasir_menekan_lunas_bersamaan_hanya_tercatat_sekali(): void
+    {
+        $p = $this->inputKasir('07');
+        $kasir2 = User::factory()->create(['role' => User::ROLE_KASIR]);
+        // kedua kasir membuka halaman yang sama: keduanya melihat pesanan belum lunas
+        $layarKasir1 = Pesanan::with('pembayaran')->find($p->id);
+        $layarKasir2 = Pesanan::with('pembayaran')->find($p->id);
+        $this->assertFalse($layarKasir2->isLunas());
+
+        $svc = app(PesananService::class);
+        $svc->lunasi($layarKasir1, $this->kasir, 'tunai', 200000);
+        $this->assertThrows(fn () => $svc->lunasi($layarKasir2, $kasir2, 'tunai', 500000), ValidationException::class, 'sudah lunas');
+
+        $this->assertSame(1, Pembayaran::where('id_pesanan', $p->id)->count());
+        $this->assertSame(200000.0, (float) Pembayaran::firstWhere('id_pesanan', $p->id)->uang_diterima); // tidak tertimpa kasir kedua
+        $this->assertSame($this->kasir->id, Pembayaran::firstWhere('id_pesanan', $p->id)->id_kasir);
+        $this->assertSame(1, LogAktivitas::where('aksi', 'pembayaran.lunas')->where('subjek_id', $p->id)->count());
     }
 
     public function test_kasir_membatalkan_pesanan_dan_tiket_hilang_dari_antrean(): void
