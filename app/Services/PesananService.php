@@ -473,34 +473,41 @@ class PesananService
      */
     public function lunasi(Pesanan $pesanan, User $kasir, string $metode, ?float $uangDiterima = null): Pembayaran
     {
-        if ($pesanan->status === Pesanan::STATUS_DIBATALKAN) {
-            throw ValidationException::withMessages(['pesanan' => 'Pesanan ini sudah dibatalkan.']);
-        }
-        if ($pesanan->isLunas()) {
-            throw ValidationException::withMessages(['pesanan' => 'Pesanan ini sudah lunas.']);
-        }
-        if ($pesanan->isDelivery() && ! $pesanan->isDeliveryBayarDiKasir()) {
-            throw ValidationException::withMessages(['pesanan' => 'Pesanan Delivery ini dibayar tunai ke kurir saat diantar, tidak dilunasi di kasir.']);
-        }
-        if ($pesanan->status === Pesanan::STATUS_MENUNGGU) {
-            throw ValidationException::withMessages(['pesanan' => 'Konfirmasi pesanan ini dulu di menu Pesanan Online sebelum dibayar.']);
-        }
-        if ($metode === Pembayaran::METODE_TUNAI && ($uangDiterima ?? 0) < (float) $pesanan->total) {
-            throw ValidationException::withMessages(['uang_diterima' => 'Uang diterima kurang dari total tagihan.']);
-        }
+        // dua kasir menekan "Lunas" bersamaan: pesanan & pembayarannya dikunci, kasir kedua menunggu
+        // lalu melihat status terbaru ("sudah lunas"), jadi pembayaran & log tidak tercatat dua kali
+        return DB::transaction(function () use ($pesanan, $kasir, $metode, $uangDiterima) {
+            $pesanan = Pesanan::whereKey($pesanan->getKey())->lockForUpdate()->firstOrFail();
+            $pesanan->setRelation('pembayaran', Pembayaran::where('id_pesanan', $pesanan->id)->lockForUpdate()->first());
 
-        $bayar = $pesanan->pembayaran()->updateOrCreate([], [
-            'id_kasir' => $kasir->id,
-            'metode' => $metode,
-            'jumlah' => $pesanan->total,
-            'uang_diterima' => $metode === Pembayaran::METODE_TUNAI ? $uangDiterima : null,
-            'status_bayar' => Pembayaran::STATUS_LUNAS,
-            'waktu_bayar' => now(),
-        ]);
-        LogAktivitas::catat('pembayaran.lunas', "Pesanan {$pesanan->kode()} ditandai lunas: Rp ".number_format((float) $pesanan->total, 0, ',', '.')
-            ." ({$bayar->metodeLabel()})", $pesanan, ['metode' => $metode, 'jumlah' => (float) $pesanan->total, 'uang_diterima' => $uangDiterima], $kasir);
+            if ($pesanan->status === Pesanan::STATUS_DIBATALKAN) {
+                throw ValidationException::withMessages(['pesanan' => 'Pesanan ini sudah dibatalkan.']);
+            }
+            if ($pesanan->isLunas()) {
+                throw ValidationException::withMessages(['pesanan' => 'Pesanan ini sudah lunas.']);
+            }
+            if ($pesanan->isDelivery() && ! $pesanan->isDeliveryBayarDiKasir()) {
+                throw ValidationException::withMessages(['pesanan' => 'Pesanan Delivery ini dibayar tunai ke kurir saat diantar, tidak dilunasi di kasir.']);
+            }
+            if ($pesanan->status === Pesanan::STATUS_MENUNGGU) {
+                throw ValidationException::withMessages(['pesanan' => 'Konfirmasi pesanan ini dulu di menu Pesanan Online sebelum dibayar.']);
+            }
+            if ($metode === Pembayaran::METODE_TUNAI && ($uangDiterima ?? 0) < (float) $pesanan->total) {
+                throw ValidationException::withMessages(['uang_diterima' => 'Uang diterima kurang dari total tagihan.']);
+            }
 
-        return $bayar;
+            $bayar = $pesanan->pembayaran()->updateOrCreate([], [
+                'id_kasir' => $kasir->id,
+                'metode' => $metode,
+                'jumlah' => $pesanan->total,
+                'uang_diterima' => $metode === Pembayaran::METODE_TUNAI ? $uangDiterima : null,
+                'status_bayar' => Pembayaran::STATUS_LUNAS,
+                'waktu_bayar' => now(),
+            ]);
+            LogAktivitas::catat('pembayaran.lunas', "Pesanan {$pesanan->kode()} ditandai lunas: Rp ".number_format((float) $pesanan->total, 0, ',', '.')
+                ." ({$bayar->metodeLabel()})", $pesanan, ['metode' => $metode, 'jumlah' => (float) $pesanan->total, 'uang_diterima' => $uangDiterima], $kasir);
+
+            return $bayar;
+        });
     }
 
     /**
