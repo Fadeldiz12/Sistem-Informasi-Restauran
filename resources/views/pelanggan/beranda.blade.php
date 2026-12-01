@@ -103,7 +103,6 @@
   .plate { position: absolute; border-radius: 50%; overflow: hidden; }
   .plate img { width: 100%; height: 100%; object-fit: cover; }
   .hero-art .p1 { width: min(30vw, 440px); aspect-ratio: 1; right: 12%; top: 50%; transform: translateY(-54%); border: 12px solid var(--cr); }
-  .hero-art .p1 img { transform: scale(1.12); }
   .hero-art .p2 { width: min(11vw, 160px); aspect-ratio: 1; right: 4%; bottom: 14%; border: 8px solid var(--m); box-shadow: 0 0 0 4px var(--cr); }
   .hero-art .kt { position: absolute; left: 6%; top: 18%; transform: rotate(-10deg); font-size: clamp(16px, 1.4vw, 22px); }
   .hero-art .stamp-note { position: absolute; left: 4%; bottom: 20%; transform: rotate(4deg); }
@@ -388,8 +387,8 @@
           @endif
         </div>
         <div class="hero-art">
-          <div class="plate p1"><img src="{{ $utama?->fotoUrl() ?? 'https://images.unsplash.com/photo-1628840042765-356cda07504e?w=1000&q=80' }}" alt="{{ $utama?->nama_menu ?? 'Pizza' }}"></div>
-          <div class="plate p2"><img src="https://images.unsplash.com/photo-1595854341625-f33ee10dbf94?w=500&q=80" alt=""></div>
+          <div class="plate p1"><img src="{{ asset('images/hero-pizza.jpg') }}" alt="Pizza Resto Flow"></div>
+          <div class="plate p2"><img src="{{ asset('images/hero-pizza-kecil.jpg') }}" alt=""></div>
         </div>
       </div>
     </div>
